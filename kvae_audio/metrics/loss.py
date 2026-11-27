@@ -186,3 +186,97 @@ class MelSpectrogramLoss(nn.Module):
             )
             loss += self.mag_weight * self.loss_fn(x_mels, y_mels)
         return loss
+
+
+class MultiScaleMFCCLoss(nn.Module):
+    """Multi-scale MFCC distance used by the reconstruction evaluation.
+
+    Each scale is an L1 distance. The distance is divided by the mean absolute
+    value of the second signal, then the scales are averaged.
+    """
+
+    def __init__(
+        self,
+        n_mfcc: List[int] = [13, 20, 40],
+        window_lengths: List[int] = [512, 1024, 2048],
+        n_mels: List[int] = [40, 80, 128],
+        loss_fn: typing.Callable = nn.L1Loss(),
+        clamp_eps: float = 1e-5,
+        mag_weight: float = 1.0,
+        log_weight: float = 0.0,
+        pow: float = 1.0,
+        mel_fmin: List[float] = None,
+        mel_fmax: List[float] = None,
+        normalize: bool = True,
+        normalize_eps: float = 1e-7,
+        log_offset: float = 1e-6,
+        match_stride: bool = False,
+        window_type: str = None,
+    ):
+        super().__init__()
+        hop_lengths = [window // 4 for window in window_lengths]
+        if mel_fmin is None:
+            mel_fmin = [0.0] * len(window_lengths)
+        if mel_fmax is None:
+            mel_fmax = [None] * len(window_lengths)
+        self.stft_params = [
+            STFTParams(
+                window_length=window,
+                hop_length=hop,
+                match_stride=match_stride,
+                window_type=window_type,
+            )
+            for window, hop in zip(window_lengths, hop_lengths)
+        ]
+        self.n_mfcc = n_mfcc
+        self.n_mels = n_mels
+        self.mel_fmin = mel_fmin
+        self.mel_fmax = mel_fmax
+        self.loss_fn = loss_fn
+        self.clamp_eps = clamp_eps
+        self.log_weight = log_weight
+        self.mag_weight = mag_weight
+        self.pow = pow
+        self.normalize = normalize
+        self.normalize_eps = normalize_eps
+        self.log_offset = log_offset
+
+    def forward(self, x: AudioSignal, y: AudioSignal):
+        loss = 0.0
+        for n_mfcc, n_mels, fmin, fmax, params in zip(
+            self.n_mfcc, self.n_mels, self.mel_fmin, self.mel_fmax, self.stft_params
+        ):
+            kwargs = {
+                "window_length": params.window_length,
+                "hop_length": params.hop_length,
+                "window_type": params.window_type,
+            }
+            x_mfcc = x.clone().mfcc(
+                n_mfcc,
+                n_mels,
+                log_offset=self.log_offset,
+                mel_fmin=fmin,
+                mel_fmax=fmax,
+                **kwargs,
+            )
+            y_mfcc = y.clone().mfcc(
+                n_mfcc,
+                n_mels,
+                log_offset=self.log_offset,
+                mel_fmin=fmin,
+                mel_fmax=fmax,
+                **kwargs,
+            )
+            if self.log_weight > 0:
+                loss = loss + self.log_weight * self.loss_fn(
+                    x_mfcc.abs().clamp(self.clamp_eps).pow(self.pow).log10(),
+                    y_mfcc.abs().clamp(self.clamp_eps).pow(self.pow).log10(),
+                )
+            if self.mag_weight > 0:
+                mag_loss = self.mag_weight * self.loss_fn(x_mfcc, y_mfcc)
+                if self.normalize:
+                    mag_loss = mag_loss / y_mfcc.abs().mean().clamp_min(self.normalize_eps)
+                loss = loss + mag_loss
+        if self.normalize and len(self.stft_params) > 0:
+            loss = loss / len(self.stft_params)
+        return loss

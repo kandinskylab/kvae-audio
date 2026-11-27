@@ -6,14 +6,16 @@
     <img alt="Shows an illustrated sun in light mode and a moon with stars in dark mode." src="https://user-images.githubusercontent.com/25423296/163456779-a8556205-d0a5-45e2-ac17-42d089e3c3f8.png">
   </picture>
 
-  <a href="https://huggingface.co/kandinskylab/KVAE-Audio">🤗Hugging Face</a> | <a href="https://huggingface.co/docs/diffusers/main/en/api/models/autoencoder_kl_kvae_audio">🧨Diffusers</a> | <a href="https://github.com/kandinskylab/kvae">KVAE GitHub</a> | <a href="https://habr.com/ru/companies/sberbank/articles/1053410/">Habr Article</a> | <a href="https://kandinskylab.ai/">Project Page</a> | <a href="https://huggingface.co/papers/2608.05798">Technical Report</a>
+  <a href="https://huggingface.co/kandinskylab/KVAE-Audio">🤗KVAE-Audio</a> | <a href="https://huggingface.co/kandinskylab/KVAE-Audio-Stereo">🤗KVAE-Audio-Stereo</a> | <a href="https://huggingface.co/docs/diffusers/main/en/api/models/autoencoder_kl_kvae_audio">🧨Diffusers</a> | <a href="https://github.com/kandinskylab/kvae">KVAE GitHub</a> | <a href="https://habr.com/ru/companies/sberbank/articles/1053410/">Habr Article</a> | <a href="https://kandinskylab.ai/models/kvae/">Project Page</a> | <a href="https://huggingface.co/papers/2608.05798">Technical Report</a>
 </div>
 
 <h1>KVAE-Audio</h1>
 
-**KVAE-Audio** is a continuous, full-band (48 kHz) audio autoencoder. It compresses raw waveforms into compact continuous latents and reconstructs them with high fidelity across speech, music, and general sound. The model is designed not only for faithful reconstruction, but as a _latent space for generative models_ — in our internal text-to-audio pipeline, swapping the autoencoder for KVAE-Audio improves generation quality under a fixed generator.
+**[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio)** is a continuous, full-band (48 kHz) audio autoencoder. It compresses raw waveforms into compact continuous latents and reconstructs them with high fidelity across speech, music, and general sound. The model is designed not only for faithful reconstruction, but as a _latent space for generative models_ — in our internal text-to-audio pipeline, swapping the autoencoder for [KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio) improves generation quality under a fixed generator.
 
-**KVAE-Audio is now available in Hugging Face Diffusers 🤗🧨** as [`AutoencoderKLKVAEAudio`](https://huggingface.co/docs/diffusers/main/en/api/models/autoencoder_kl_kvae_audio).
+**[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio)** is the mono release and has 64 latent channels. **[KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo)** is the stereo release and has 128 latent channels. Left and right stay separate waveform channels.
+
+Both are available in Hugging Face Diffusers 🤗🧨 as [`AutoencoderKLKVAEAudio`](https://huggingface.co/docs/diffusers/main/en/api/models/autoencoder_kl_kvae_audio).
 
 ## Inference instruction
 
@@ -36,11 +38,12 @@ Tested with Python 3.14.
 
 ### Download weights
 
-Checkpoint `kvae-audio.pt` is hosted on Hugging Face: [`kandinskylab/KVAE-Audio`](https://huggingface.co/kandinskylab/KVAE-Audio).
+[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio) is the mono checkpoint, `kvae-audio.pt`, with 64 latent channels. [KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo) is the stereo checkpoint, `kvae-audio-stereo.pt`, with 128 latent channels.
 
 ```bash
 pip install huggingface_hub
 hf download kandinskylab/KVAE-Audio kvae-audio.pt --local-dir .
+hf download kandinskylab/KVAE-Audio-Stereo kvae-audio-stereo.pt --local-dir .
 ```
 
 Or from Python:
@@ -48,23 +51,24 @@ Or from Python:
 ```python
 from huggingface_hub import hf_hub_download
 
-weights_path = hf_hub_download("kandinskylab/KVAE-Audio", "kvae-audio.pt")
+mono_weights = hf_hub_download("kandinskylab/KVAE-Audio", "kvae-audio.pt")
+stereo_weights = hf_hub_download("kandinskylab/KVAE-Audio-Stereo", "kvae-audio-stereo.pt")
 ```
 
 ### Run inference
 
-Place input wavs in `input_samples`. Reconstructions are written to `output_samples`.
+Place 48 kHz wavs in `input_samples`. Reconstructions are written to `output_samples`. Waveforms are `(batch, channels, time)`. `kvae-audio.pt` is [KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio), the mono model: each channel of a stereo file is reconstructed on its own and written back as stereo. `kvae-audio-stereo.pt` is [KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo): a stereo file stays left/right, and a mono file is duplicated into the model and averaged back to one channel on write.
 
 ```bash
 python scripts/infer.py \
-  --weights_path kvae-audio.pt \
   --input_path input_samples \
-  --output_path output_samples
+  --output_path output_samples \
+  --weights_path kvae-audio-stereo.pt  # or kvae-audio.pt
 ```
 
 ### Evaluate reconstructions
 
-Compare reference wavs in `input_samples` against reconstructions in `output_samples` (same filenames). Writes `metrics.csv` to `output_samples`.
+Compare reference wavs in `input_samples` against reconstructions in `output_samples` (same filenames). Writes `metrics.csv` to `output_samples`, with mel, STFT, MFCC, waveform, SI-SDR, SDR, SNR, PESQ, and CCPC.
 
 ```bash
 python scripts/eval.py \
@@ -81,31 +85,41 @@ import torch
 import soundfile as sf
 from kvae_audio import KVAEAudio
 
-model = KVAEAudio.load("kvae-audio.pt", map_location="cpu")
+model = KVAEAudio.load("kvae-audio-stereo.pt", map_location="cpu")  # or kvae-audio.pt
 model.eval()
 
-data, sr = sf.read("audio.wav")
-waveform = torch.from_numpy(data).float().unsqueeze(0).unsqueeze(0)
-length = waveform.shape[-1]
+data, sr = sf.read("audio.wav", always_2d=True)
+waveform = torch.from_numpy(data.T.copy()).float().unsqueeze(0)  # (batch, channels, time)
+batch, channels, length = waveform.shape
+if model.num_channels == 1 and channels > 1:
+    model_input = waveform.reshape(batch * channels, 1, length)
+elif channels == 1 and model.num_channels > 1:
+    model_input = waveform.repeat(1, model.num_channels, 1)
+else:
+    model_input = waveform
 
 with torch.no_grad():
-    latents, _, _, _ = model.encode(waveform)
+    latents, _, _, _ = model.encode(model_input)
     audio = model.decode(latents)[..., :length]
+if model.num_channels == 1 and channels > 1:
+    audio = audio.reshape(batch, channels, -1)
+elif channels == 1 and audio.shape[1] > 1:
+    audio = audio.mean(dim=1, keepdim=True)
 
 sf.write("output.wav", audio.squeeze(0).T.numpy(), sr)
 ```
 
-## Evaluation results
+## KVAE-Audio evaluation results
 
 Generative quality is established under a **fixed generator** — same DiT architecture, training data, and number of steps — varying only the autoencoder. We report objective generation metrics and blind human side-by-side below.
 
 ### Evaluation of latent space qualities for generation
 
-<img src="assets/sbs_same_l.png" />
+<img src="assets/sbs_kvae_audio_vs_same_l.png" />
 
-<img src="assets/sbs_moviegen.png" />
+<img src="assets/sbs_kvae_audio_vs_moviegen.png" />
 
-<img src="assets/sbs_mmaudio.png" />
+<img src="assets/sbs_kvae_audio_vs_mmaudio.png" />
 
 ### Audio Generation Examples
 
@@ -303,6 +317,106 @@ Reconstruction is evaluated on open datasets across domains (the released weight
 | DACVAE MovieGen | 107.7M   | 128        | **0,453** | **1,310** | *0,006*   | **10,264** | **10,680** | **10,681** | *4,246*   |
 | SAME-L          | 852.1M   | 256        | 0,774     | 1,575     | 0,007     | 9,939      | 10,374     | 10,376     | 2,982     |
 | KVAE-Audio      | 166.9M   | 64         | *0,463*   | *1,314*   | **0,006** | *9,952*    | *10,377*   | *10,384*   | **4,266** |
+
+## KVAE-Audio-Stereo evaluation results
+
+[KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo) is the stereo full-band 48 kHz waveform tokenizer, with 128 latent channels, a 50 Hz latent rate, and 167M parameters. Left and right are encoded jointly. Generative quality uses one fixed generator on every latent: an open-source 0.6B diffusion transformer adapted for audio, trained from scratch for 60,000 steps on one internal general-audio dataset. The generation baselines are [SAME-L](https://arxiv.org/abs/2605.18613) (44.1 kHz, 256 latent channels, about 10.8 Hz, 852M), the autoencoder of Stable Audio 3, and the LTX 2.5 audio VAE (48 kHz, 128 latent channels, 25 Hz, 182M).
+
+Listening tests use a fixed pool of 148 prompts spanning sounds, speech, and music. Listeners judge prompt following and audio quality separately and may mark both outputs as good or both as bad. Win rates give half credit for both good and exclude both bad. Against SAME-L, KVAE-Audio-Stereo wins 55/68/64% of the prompt-following comparisons and 71/98/93% of the audio-quality comparisons. Against the LTX 2.5 audio VAE it wins 74/60/67% and 82/78/94%. On audio quality it wins more than 70% of the comparisons against both models in every category.
+
+<img src="assets/sbs_kvae_audio_stereo.png" />
+
+### Evaluation of latent space qualities for generation
+
+CLAP in these tables is LAION CLAP.
+
+#### AudioCaps test set
+
+| Model             | # Params | Latent dim | CLAP↑    | CE↑      | PQ↑      | FD (OPEN-L3)↓ | FAD (VGG)↓ |
+| ----------------- | -------- | ---------- | -------- | -------- | -------- | ------------- | ---------- |
+| SAME-L            | 852M     | 256        | 0,25     | 3,60     | 5,84     | 232,87        | 6,02       |
+| LTX 2.5           | 182M     | 128        | *0,27*   | *4,04*   | *6,36*   | *227,02*      | *5,13*     |
+| KVAE-Audio-Stereo | 167M     | 128        | **0,29** | **4,33** | **6,52** | **218,34**    | **4,27**   |
+
+#### Song Describer
+
+| Model             | # Params | Latent dim | CLAP↑    | CE↑      | PQ↑      | FD (OPEN-L3)↓ | FAD (VGG)↓ |
+| ----------------- | -------- | ---------- | -------- | -------- | -------- | ------------- | ---------- |
+| SAME-L            | 852M     | 256        | **0,30** | 7,41     | 7,77     | 127,87        | *2,11*     |
+| LTX 2.5           | 182M     | 128        | *0,29*   | *7,56*   | *8,10*   | *117,61*      | **2,04**   |
+| KVAE-Audio-Stereo | 167M     | 128        | 0,26     | **7,57** | **8,14** | **114,36**    | 2,20       |
+
+#### Seed-TTS Eval
+
+| Model             | # Params | Latent dim | CLAP↑    | CE↑      | PQ↑      | FD (OPEN-L3)↓ | FAD (VGG)↓ | WER (%)↓  |
+| ----------------- | -------- | ---------- | -------- | -------- | -------- | ------------- | ---------- | --------- |
+| SAME-L            | 852M     | 256        | **0,17** | 4,20     | 4,80     | 145,90        | 7,19       | 58,97     |
+| LTX 2.5           | 182M     | 128        | *0,15*   | *5,42*   | *6,32*   | **119,39**    | *5,80*     | *29,62*   |
+| KVAE-Audio-Stereo | 167M     | 128        | **0,17** | **5,93** | **7,25** | *123,29*      | **4,51**   | **25,93** |
+
+Objective scores agree with the listening tests on AudioCaps and Seed-TTS Eval. On Song Describer, SAME-L and LTX 2.5 score higher on CLAP and FAD (VGG).
+
+### Reconstructions
+
+Reconstruction uses a test set of music, speech, and sound effects from open datasets, kept only when the file is stereo at its true sample rate and disjoint from training, about 13 hours in total. The metrics are multi-scale mel (MEL) and STFT distances, MFCC distance, waveform L1, SI-SDR, SNR, PESQ on speech, and cross-channel phase coherence (CCPC). CCPC is the energy-weighted phasor coherence between the inter-channel phase differences of the reference and the reconstruction, averaged over four STFT resolutions. Results are grouped by the sample rate at which the metrics are computed. Within a group, the reference and every reconstruction are downsampled to that rate. LTX 2.5 analyzes a 16 kHz mel representation and is evaluated on its 48 kHz vocoder output, so its scores describe that full analysis, VAE, and vocoder pipeline.
+
+| Model             | Sample rate | Channels | Latent rate | Latent dim | # Params | Representation |
+| ----------------- | ----------- | -------- | ----------- | ---------- | -------- | -------------- |
+| SAME-L            | 44.1 kHz    | 2        | ~10.8 Hz    | 256        | 852M     | waveform       |
+| LTX 2.5 audio VAE | 48 kHz      | 2        | 25 Hz       | 128        | 182M     | mel + vocoder  |
+| KVAE-Audio-Stereo | 48 kHz      | 2        | 50 Hz       | 128        | 167M     | waveform       |
+
+**44.1 kHz**
+
+| Dataset | Model             | MEL↓     | STFT↓    | MFCC↓    | Waveform↓  | SI-SDR↑   | SNR↑      | PESQ↑    | CCPC↑      |
+| ------- | ----------------- | -------- | -------- | -------- | ---------- | --------- | --------- | -------- | ---------- |
+| Sounds  | SAME-L            | *0,96*   | *2,36*   | *0,22*   | **0,0449** | *2,66*    | **4,80**  | –        | *0,8436*   |
+| Sounds  | KVAE-Audio-Stereo | **0,68** | **2,31** | **0,16** | *0,0475*   | **2,73**  | *4,75*    | –        | **0,8575** |
+| Music   | SAME-L            | *0,88*   | **2,64** | **0,24** | *0,0380*   | *9,72*    | *10,19*   | –        | *0,9563*   |
+| Music   | KVAE-Audio-Stereo | **0,71** | *2,80*   | *0,25*   | **0,0313** | **11,57** | **11,81** | –        | **0,9765** |
+| Speech  | SAME-L            | *0,81*   | *1,85*   | *0,17*   | *0,0076*   | *9,49*    | *9,97*    | *2,43*   | *0,9981*   |
+| Speech  | KVAE-Audio-Stereo | **0,34** | **1,23** | **0,06** | **0,0054** | **11,78** | **12,07** | **4,47** | **0,9987** |
+
+**48 kHz**
+
+| Dataset | Model             | MEL↓     | STFT↓    | MFCC↓    | Waveform↓  | SI-SDR↑   | SNR↑      | PESQ↑    | CCPC↑      |
+| ------- | ----------------- | -------- | -------- | -------- | ---------- | --------- | --------- | -------- | ---------- |
+| Sounds  | LTX 2.5           | *1,40*   | *4,37*   | *0,39*   | *0,0888*   | *-48,30*  | *-2,42*   | –        | *0,7311*   |
+| Sounds  | KVAE-Audio-Stereo | **0,68** | **2,33** | **0,16** | **0,0475** | **2,74**  | **4,75**  | –        | **0,8576** |
+| Music   | LTX 2.5           | *1,32*   | *4,05*   | *0,36*   | *0,1700*   | *-46,24*  | *-2,85*   | –        | *0,7771*   |
+| Music   | KVAE-Audio-Stereo | **0,69** | **2,67** | **0,23** | **0,0311** | **11,65** | **11,86** | –        | **0,9765** |
+| Speech  | LTX 2.5           | *1,18*   | *3,39*   | *0,30*   | *0,0318*   | *-36,51*  | *-2,94*   | *3,00*   | *0,9881*   |
+| Speech  | KVAE-Audio-Stereo | **0,36** | **1,42** | **0,07** | **0,0054** | **11,78** | **12,07** | **4,47** | **0,9987** |
+
+#### Open sets
+
+Song Describer, LibriSpeech, and AudioCaps. εar-VAE is the 44.1 kHz model with 141M parameters and 128 latent channels. LibriSpeech is reported without CCPC.
+
+**44.1 kHz**
+
+| Dataset        | Model             | MEL↓       | STFT↓      | MFCC↓      | Waveform↓  | SI-SDR↑    | SNR↑       | PESQ↑     | CCPC↑      |
+| -------------- | ----------------- | ---------- | ---------- | ---------- | ---------- | ---------- | ---------- | --------- | ---------- |
+| Song Describer | SAME-L            | 1,3729     | 4,8432     | 0,4132     | 0,1133     | -16,737    | 4,777      | –         | 0,8486     |
+| Song Describer | εar-VAE           | *1,0172*   | *3,3991*   | *0,3253*   | *0,0401*   | *11,382*   | *11,708*   | –         | *0,9701*   |
+| Song Describer | KVAE-Audio-Stereo | **0,7953** | **3,3646** | **0,3171** | **0,0346** | **13,097** | **13,264** | –         | **0,9805** |
+| LibriSpeech    | SAME-L            | 1,2538     | 5,2836     | 0,4487     | 0,0067     | *13,758*   | *13,889*   | 2,914     | –          |
+| LibriSpeech    | εar-VAE           | *0,8368*   | *3,8835*   | *0,3038*   | *0,0065*   | 13,511     | 13,747     | *3,360*   | –          |
+| LibriSpeech    | KVAE-Audio-Stereo | **0,3237** | **3,1338** | **0,1848** | **0,0044** | **16,396** | **16,492** | **4,460** | –          |
+| AudioCaps      | SAME-L            | 1,0521     | 2,8198     | 0,2888     | 0,0275     | *7,285*    | *8,285*    | –         | 0,9685     |
+| AudioCaps      | εar-VAE           | *0,7638*   | *1,8738*   | *0,1484*   | *0,0269*   | 6,974      | 8,129      | –         | *0,9697*   |
+| AudioCaps      | KVAE-Audio-Stereo | **0,5276** | **1,8246** | **0,1064** | **0,0238** | **10,123** | **9,777**  | –         | **0,9771** |
+
+**48 kHz**
+
+| Dataset        | Model             | MEL↓       | STFT↓      | MFCC↓      | Waveform↓  | SI-SDR↑    | SNR↑       | PESQ↑     | CCPC↑      |
+| -------------- | ----------------- | ---------- | ---------- | ---------- | ---------- | ---------- | ---------- | --------- | ---------- |
+| Song Describer | LTX 2.5           | *1,2841*   | *4,0267*   | *0,3419*   | *0,1999*   | *-42,790*  | *-2,773*   | –         | *0,7741*   |
+| Song Describer | KVAE-Audio-Stereo | **0,7802** | **3,2060** | **0,2973** | **0,0346** | **13,098** | **13,265** | –         | **0,9806** |
+| LibriSpeech    | LTX 2.5           | *2,0286*   | *6,2693*   | *0,5784*   | *0,0477*   | *-31,975*  | *-3,124*   | *3,712*   | –          |
+| LibriSpeech    | KVAE-Audio-Stereo | **0,3162** | **3,4890** | **0,1840** | **0,0044** | **16,395** | **16,492** | **4,460** | –          |
+| AudioCaps      | LTX 2.5           | *1,1980*   | *3,3200*   | *0,2795*   | *0,0932*   | *-45,388*  | *-2,839*   | –         | *0,9356*   |
+| AudioCaps      | KVAE-Audio-Stereo | **0,5327** | **1,9408** | **0,1138** | **0,0238** | **10,122** | **9,777**  | –         | **0,9772** |
+
 
 ## Citation
 

@@ -22,23 +22,52 @@ def load_model(weights_path: str, device: torch.device) -> KVAEAudio:
     return generator
 
 
+def match_model_channels(audio_data: torch.Tensor, model_channels: int) -> torch.Tensor:
+    """Make [B, C, T] match the model width.
+
+    A mono file into a wider model is duplicated. Extra channels are dropped.
+    """
+    channels = audio_data.shape[1]
+    if channels == model_channels:
+        return audio_data
+    if channels == 1 and model_channels > 1:
+        return audio_data.repeat(1, model_channels, 1)
+    if channels > model_channels:
+        return audio_data[:, :model_channels]
+    pad = audio_data[:, -1:].repeat(1, model_channels - channels, 1)
+    return torch.cat([audio_data, pad], dim=1)
+
+
 @torch.no_grad()
 def infer_signal(
     signal: AudioSignal,
     device: torch.device,
     generator: KVAEAudio,
 ) -> AudioSignal:
-    signal = signal.to(device)
-    output = generator(signal.audio_data)["audio"]
-    recons = AudioSignal(output, signal.sample_rate)
-    recons = recons.normalize(signal.loudness())
-    return recons.cpu()
+    audio = signal.audio_data.to(device)
+    batch, num_input_channels, length = audio.shape
+    model_channels = generator.num_channels
+    # Mono model + stereo: encode each channel, glue on write.
+    batched_channels = model_channels == 1 and num_input_channels > 1
+    # Stereo model + mono: duplicate to L/R, average on write.
+    average_channels = model_channels > 1 and num_input_channels == 1
+    if batched_channels:
+        audio = audio.reshape(batch * num_input_channels, 1, length)
+    else:
+        audio = match_model_channels(audio, model_channels)
+    output = generator(audio)["audio"]
+    if batched_channels:
+        output = output.reshape(batch, num_input_channels, -1)
+    elif average_channels:
+        output = output.mean(dim=1, keepdim=True)
+    recons = AudioSignal(output.cpu(), signal.sample_rate)
+    return recons.normalize(signal.cpu().loudness())
 
 
 @argbind.bind(without_prefix=True)
 @torch.no_grad()
 def main(
-    weights_path: str = "kvae-audio.pt",
+    weights_path: str = "kvae-audio-stereo.pt",
     input_path: str = "input_samples",
     output_path: str = "output_samples",
 ):
