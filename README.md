@@ -13,7 +13,7 @@
 
 **[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio)** is a continuous, full-band (48 kHz) audio autoencoder. It compresses raw waveforms into compact continuous latents and reconstructs them with high fidelity across speech, music, and general sound. The model is designed not only for faithful reconstruction, but as a _latent space for generative models_ — in our internal text-to-audio pipeline, swapping the autoencoder for [KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio) improves generation quality under a fixed generator.
 
-**[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio)** is the mono release and has 64 latent channels. **[KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo)** is the stereo release and has 128 latent channels. Left and right stay separate waveform channels.
+**[KVAE-Audio](https://huggingface.co/kandinskylab/KVAE-Audio)** is the mono release and has 64 latent channels. **[KVAE-Audio-Stereo](https://huggingface.co/kandinskylab/KVAE-Audio-Stereo)** is the stereo release ([technical report](https://huggingface.co/papers/2611.36545)) and has 128 latent channels. Left and right stay separate waveform channels.
 
 Both are available in Hugging Face Diffusers 🤗🧨 as [`AutoencoderKLKVAEAudio`](https://huggingface.co/docs/diffusers/main/en/api/models/autoencoder_kl_kvae_audio).
 
